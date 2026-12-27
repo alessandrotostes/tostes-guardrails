@@ -26,6 +26,7 @@ export function detectStack(targetDir) {
   if (fs.existsSync(pkgPath)) {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
     const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    if (deps["@nestjs/core"]) return { stack: "typescript", preset: "nestjs-modular" };
     if (deps.next) return { stack: "typescript", preset: "nextjs-app" };
     if (deps.react) return { stack: "typescript", preset: "react-layered" };
     return { stack: "typescript", preset: "node-api" };

@@ -1,0 +1,46 @@
+{
+  "name": "nestjs-modular",
+  "stack": "typescript",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "layers": {
+    "domain": ["domain"],
+    "common": ["common", "domain"],
+    "config": ["config"],
+    "infra": ["infra", "common", "config", "domain"],
+    "repositories": ["repositories", "infra", "common", "domain"],
+    "modules": ["modules", "repositories", "infra", "common", "config", "domain"]
+  },
+  "forbiddenExternalByLayer": {
+    "domain": [
+      "^@nestjs/",
+      "^prisma($|/)",
+      "^@prisma/",
+      "^typeorm($|/)",
+      "^mongoose($|/)",
+      "^express($|/)",
+      "^fastify($|/)"
+    ]
+  },
+  "bannedCallsByLayer": {
+    "domain": [
+      {
+        "rule": "no-imperative-timers-in-domain",
+        "calls": ["setTimeout", "setInterval"],
+        "fix": "Mantenha src/domain/ puro e determinístico. Mova agendamentos/timers para src/infra/ ou um módulo NestJS."
+      }
+    ]
+  },
+  "banSuppressionComments": true,
+  "requireTestsIn": [
+    {
+      "dir": "src/domain",
+      "testDir": "src/domain/__tests__",
+      "exempt": ["types.ts", "index.ts"]
+    }
+  ],
+  "ratchetRules": [
+    "no-imperative-timers-in-domain",
+    "no-suppression-comments"
+  ]
+}

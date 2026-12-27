@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { PKG_ROOT } from "../../core/config.mjs";
 import { toPosix } from "../../core/ratchet.mjs";
+import { runOxlint } from "./oxlint.mjs";
 
 async function loadTypeScript(rootDir) {
   for (const pkgPath of [path.join(rootDir, "package.json"), path.join(PKG_ROOT, "package.json")]) {
@@ -189,6 +190,11 @@ export async function analyze({ rootDir, config }) {
         });
       }
     }
+  }
+
+  if (config.oxlint) {
+    const oxViolations = runOxlint({ rootDir, config });
+    violations.push(...oxViolations);
   }
 
   return { filesAnalyzed: files.length, violations };

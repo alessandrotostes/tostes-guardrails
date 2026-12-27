@@ -27,10 +27,11 @@ Os fundamentos estruturais deste kit refletem diretamente os conceitos apresenta
 tostes-guardrails/
 ├── core/                  # Agnóstico de linguagem: princípios, config loader e motor de ratchet único
 ├── stacks/                # Bifurcações por ecossistema (sem precisar de branches separadas)
-│   ├── typescript/        # AST TypeScript + presets: react-layered, nextjs-app, node-api
+│   ├── typescript/        # AST TS + oxlint opcional + presets: react-layered, nextjs-app, node-api, nestjs-modular
 │   ├── python/            # Adapter Python + preset: python-layered
 │   └── _template/         # Molde pronto para criar novas stacks (Go, Rust, Kotlin, Flutter...)
-├── bin/                   # CLIs: guardrails-init, guardrails-arch, guardrails-verify
+├── orchestration/         # 4 papéis (architect, implementer, verifier, gardener) + 4 playbooks operacionais
+├── bin/                   # CLIs: guardrails-init, guardrails-arch, guardrails-verify, guardrails-worktree
 ├── templates/             # AGENTS.md, feature-map.yaml, playwright.config.ts (headed), CI, property tests
 └── tests/                 # Testes automatizados multi-stack (`npm test`)
 ```
@@ -39,9 +40,9 @@ tostes-guardrails/
 
 ## Como usar em qualquer projeto (em qualquer máquina)
 
-### 1. Instalar direto do GitHub (ou fixar em uma tag, ex. `#v1.0.0`)
+### 1. Instalar direto do GitHub (ou fixar em uma tag, ex. `#v1.1.0`)
 ```bash
-npm i -D github:alessandrotostes/tostes-guardrails#v1.0.0
+npm i -D github:alessandrotostes/tostes-guardrails#v1.1.0
 ```
 
 ### 2. Inicializar em 1 comando (com auto-detecção de stack)
@@ -56,12 +57,21 @@ npx guardrails-init . --stack python --preset python-layered --name "Minha API"
 
 ### 3. Comandos no dia a dia
 ```bash
-npm run verify                 # arch + types + unit (inner loop rápido)
-npm run verify:all             # arch + build + unit + E2E em navegador aberto localmente
-npm run arch:check             # validação arquitetural + ratchet
-npm run arch:update-baseline   # trava reduções após jardinagem
-npx guardrails-verify features # lista verification/feature-map.yaml
+npm run verify                       # arch + types + unit (inner loop rápido)
+npm run verify:all                   # arch + build + unit + E2E em navegador aberto localmente
+npm run arch:check                   # validação arquitetural + ratchet (+ oxlint se habilitado)
+npm run arch:update-baseline         # trava reduções após jardinagem
+npx guardrails-verify features       # lista verification/feature-map.yaml
+npx guardrails-worktree create feat  # abre git worktree isolado para agente paralelo
+npx guardrails-worktree verify feat  # valida worktree antes de integrar
+npx guardrails-worktree clean feat --delete-branch
 ```
+
+### 4. Integração opcional com `oxlint` (`oxc-project/oxc`)
+Adicione `"oxlint": { "enabled": true, "typeAware": false }` ao `guardrails.config.json` para rodar `oxlint --format json` em milissegundos e alimentar as violações no mesmo `tooling/arch-baseline.json` (*ratchet*).
+
+### 5. Orquestração Multi-Agentes
+Veja [orchestration/README.md](orchestration/README.md) para os briefs dos 4 papéis (`architect`, `implementer`, `verifier`, `gardener`) e os playbooks (`blast-radius`, `statechart`, `unslop`, `maintain-feature-map`).
 
 ---
 
