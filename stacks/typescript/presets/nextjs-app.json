@@ -1,0 +1,44 @@
+{
+  "name": "nextjs-app",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "layers": {
+    "domain": ["domain"],
+    "lib": ["lib", "domain"],
+    "services": ["services", "lib", "domain"],
+    "hooks": ["hooks", "services", "lib", "domain"],
+    "components": ["components", "hooks", "lib", "domain"],
+    "features": ["features", "components", "hooks", "services", "lib", "domain"],
+    "app": ["app", "features", "components", "hooks", "services", "lib", "domain"]
+  },
+  "forbiddenExternalByLayer": {
+    "domain": ["^react($|/)", "^next($|/)"]
+  },
+  "bannedCallsByLayer": {
+    "features": [
+      {
+        "rule": "no-imperative-effects-in-features",
+        "calls": ["useEffect", "useLayoutEffect", "useImperativeHandle"],
+        "fix": "Prefira Server Components, derivação no render ou encapsule o efeito em um hook de src/hooks/."
+      },
+      {
+        "rule": "no-imperative-timers-in-features",
+        "calls": ["setTimeout", "setInterval", "requestAnimationFrame", "requestIdleCallback"],
+        "fix": "Use estado declarativo, CSS transitions ou encapsule o comportamento em src/hooks/."
+      }
+    ]
+  },
+  "banSuppressionComments": true,
+  "requireTestsIn": [
+    {
+      "dir": "src/domain",
+      "testDir": "src/domain/__tests__",
+      "exempt": ["types.ts", "index.ts"]
+    }
+  ],
+  "ratchetRules": [
+    "no-imperative-effects-in-features",
+    "no-imperative-timers-in-features",
+    "no-suppression-comments"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "tostes-guardrails",
+  "version": "1.0.0",
+  "description": "Kit CLI universal e multi-stack de arquitetura executável, verificação determinística e jardinagem para projetos com agentes de IA.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alessandrotostes/tostes-guardrails.git"
+  },
+  "type": "module",
+  "bin": {
+    "guardrails-init": "./bin/init.mjs",
+    "guardrails-arch": "./bin/arch-check.mjs",
+    "guardrails-verify": "./bin/verify-cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "files": [
+    "bin/",
+    "core/",
+    "stacks/",
+    "templates/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.0.0 <7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "typescript": {
+      "optional": true
+    }
+  }
+}

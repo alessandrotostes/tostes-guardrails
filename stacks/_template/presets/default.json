@@ -1,0 +1,15 @@
+{
+  "name": "default",
+  "stack": "nome-da-stack",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "stages": {
+    "unit": "echo 'Configure o comando de testes unitários em guardrails.config.json'"
+  },
+  "layers": {
+    "domain": ["domain"],
+    "app": ["app", "domain"]
+  },
+  "banSuppressionComments": true,
+  "ratchetRules": ["no-suppression-comments"]
+}

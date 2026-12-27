@@ -1,0 +1,41 @@
+{
+  "name": "python-layered",
+  "stack": "python",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "stages": {
+    "types": "mypy src",
+    "unit": "pytest"
+  },
+  "layers": {
+    "domain": ["domain"],
+    "repositories": ["repositories", "domain", "infra"],
+    "infra": ["infra", "domain"],
+    "services": ["services", "repositories", "domain", "infra"],
+    "api": ["api", "services", "domain"]
+  },
+  "forbiddenExternalByLayer": {
+    "domain": ["^fastapi($|\\.)", "^django($|\\.)", "^flask($|\\.)", "^sqlalchemy($|\\.)", "^requests($|\\.)", "^httpx($|\\.)"]
+  },
+  "bannedCallsByLayer": {
+    "domain": [
+      {
+        "rule": "no-blocking-io-in-domain",
+        "calls": ["time.sleep", "sleep", "print"],
+        "fix": "Mantenha src/domain/ puro e determinístico. Mova I/O, logs e esperas para src/infra/ ou src/services/."
+      }
+    ]
+  },
+  "banSuppressionComments": true,
+  "requireTestsIn": [
+    {
+      "dir": "src/domain",
+      "testDir": "tests",
+      "exempt": ["__init__.py", "types.py", "models.py"]
+    }
+  ],
+  "ratchetRules": [
+    "no-blocking-io-in-domain",
+    "no-suppression-comments"
+  ]
+}

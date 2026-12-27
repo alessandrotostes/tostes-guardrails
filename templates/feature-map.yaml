@@ -1,0 +1,18 @@
+# Mapa de Funcionalidades (Feature Map) — {{APP_NAME}}
+# Vocabulário compartilhado entre humanos e agentes sob a ótica do usuário.
+# Atualize sempre que uma rota, fluxo ou invariante mudar.
+
+app:
+  name: "{{APP_NAME}}"
+  global_invariants:
+    - "Zero erros não tratados no console durante fluxos E2E."
+    - "Sem rolagem horizontal inesperada nos viewports suportados."
+
+features:
+  home:
+    name: "Tela inicial"
+    route: "/"
+    entry_point: "Navegação principal"
+    e2e_spec: "tests/home.spec.ts"
+    invariants:
+      - "Carrega estado inicial sem falhas de rede ou console."

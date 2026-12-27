@@ -1,0 +1,3 @@
+# Cole este step no seu .github/workflows/ci.yml antes do build:
+      - name: Architecture & deterministic guardrails
+        run: npm run arch:check

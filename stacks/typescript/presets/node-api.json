@@ -1,0 +1,37 @@
+{
+  "name": "node-api",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "layers": {
+    "domain": ["domain"],
+    "repositories": ["repositories", "domain", "infra"],
+    "infra": ["infra", "domain"],
+    "services": ["services", "repositories", "domain", "infra"],
+    "controllers": ["controllers", "services", "domain"],
+    "routes": ["routes", "controllers", "services", "domain"]
+  },
+  "forbiddenExternalByLayer": {
+    "domain": ["^express($|/)", "^fastify($|/)", "^prisma($|/)", "^@prisma/"]
+  },
+  "bannedCallsByLayer": {
+    "domain": [
+      {
+        "rule": "no-imperative-timers-in-domain",
+        "calls": ["setTimeout", "setInterval"],
+        "fix": "Mantenha src/domain/ puro e determinístico. Mova agendamentos/timers para src/infra/ ou src/services/."
+      }
+    ]
+  },
+  "banSuppressionComments": true,
+  "requireTestsIn": [
+    {
+      "dir": "src/domain",
+      "testDir": "src/domain/__tests__",
+      "exempt": ["types.ts", "index.ts"]
+    }
+  ],
+  "ratchetRules": [
+    "no-imperative-timers-in-domain",
+    "no-suppression-comments"
+  ]
+}

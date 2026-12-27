@@ -1,0 +1,74 @@
+# tostes-guardrails
+
+Kit CLI universal e multi-stack para aplicar **Arquitetura Executável**, **Verificação Determinística**, **Jardinagem (ratchet de dívida técnica)** e **E2E em navegador aberto** em qualquer projeto desenvolvido com agentes de IA.
+
+---
+
+## Créditos e Inspiração
+
+Este repositório foi diretamente inspirado na palestra:
+
+- **Título:** *All Code Is Slop (Except Mine)*
+- **Palestrante:** [Lauren Tan (`poteto`)](https://github.com/poteto) — Time do Grok Bot (SpaceXSI)
+- **Canal:** [AI Engineer](https://www.youtube.com/watch?v=O_zcc6Xl12g)
+- **Referência do ecossistema citado na palestra:** [cursor/plugins — `pstack`](https://github.com/cursor/plugins/tree/main/pstack)
+
+Os fundamentos estruturais deste kit refletem diretamente os conceitos apresentados na aula:
+1. **Pirâmide Invertida da Confiança:** investir primeiro em código/arquitetura e análise estática/testes (camadas determinísticas), depois em verificação (runtime, *feature maps*, *property-based*) e deixar a prosa (`AGENTS.md`) como a menor camada.
+2. **Codebase como um Jardim (*Gardening* & *Ratchet*):** impedir novas ocorrências de anti-padrões por código e reduzir dívida legada progressivamente.
+3. **Mensagens de erro educativas no lugar de comentários/prosa:** substituir comentários de justificativa e *escape hatches* (`@ts-ignore`, `eslint-disable`, `# type: ignore`) por checagens executáveis que apontam a causa raiz.
+4. **Verificação como novo *Code Review*:** CLI reutilizável, mapa de funcionalidades compartilhado e validação E2E em navegador visível aberto localmente.
+
+---
+
+## Arquitetura Universal (`core/` + `stacks/`)
+
+```text
+tostes-guardrails/
+├── core/                  # Agnóstico de linguagem: princípios, config loader e motor de ratchet único
+├── stacks/                # Bifurcações por ecossistema (sem precisar de branches separadas)
+│   ├── typescript/        # AST TypeScript + presets: react-layered, nextjs-app, node-api
+│   ├── python/            # Adapter Python + preset: python-layered
+│   └── _template/         # Molde pronto para criar novas stacks (Go, Rust, Kotlin, Flutter...)
+├── bin/                   # CLIs: guardrails-init, guardrails-arch, guardrails-verify
+├── templates/             # AGENTS.md, feature-map.yaml, playwright.config.ts (headed), CI, property tests
+└── tests/                 # Testes automatizados multi-stack (`npm test`)
+```
+
+---
+
+## Como usar em qualquer projeto (em qualquer máquina)
+
+### 1. Instalar direto do GitHub (ou fixar em uma tag, ex. `#v1.0.0`)
+```bash
+npm i -D github:alessandrotostes/tostes-guardrails#v1.0.0
+```
+
+### 2. Inicializar em 1 comando (com auto-detecção de stack)
+```bash
+npx guardrails-init . --name "Meu App"
+```
+Ou especificando stack e preset manualmente:
+```bash
+npx guardrails-init . --stack typescript --preset react-layered --name "Meu App"
+npx guardrails-init . --stack python --preset python-layered --name "Minha API"
+```
+
+### 3. Comandos no dia a dia
+```bash
+npm run verify                 # arch + types + unit (inner loop rápido)
+npm run verify:all             # arch + build + unit + E2E em navegador aberto localmente
+npm run arch:check             # validação arquitetural + ratchet
+npm run arch:update-baseline   # trava reduções após jardinagem
+npx guardrails-verify features # lista verification/feature-map.yaml
+```
+
+---
+
+## Como criar uma nova bifurcação de stack
+
+Veja [stacks/_template/README.md](stacks/_template/README.md):
+1. Copie `stacks/_template/` para `stacks/<nova-stack>/`.
+2. Implemente `analyze({ rootDir, config })` retornando `{ filesAnalyzed, violations }`.
+3. Crie presets em `stacks/<nova-stack>/presets/`.
+4. Todo o restante (`core/ratchet.mjs`, `guardrails-init`, `guardrails-verify`, `feature-map`, `AGENTS.md`) funciona automaticamente.

@@ -1,0 +1,48 @@
+{
+  "name": "react-layered",
+  "srcDir": "src",
+  "baselinePath": "tooling/arch-baseline.json",
+  "layers": {
+    "domain": ["domain"],
+    "data": ["data", "domain", "api"],
+    "state": ["state", "domain", "data", "api", "platform", "services", "utils"],
+    "ui": ["ui", "state", "domain", "utils", "platform"],
+    "services": ["services", "domain", "api", "utils"],
+    "platform": ["platform", "utils"],
+    "utils": ["utils"],
+    "api": ["api"],
+    "features": ["features", "ui", "state", "data", "domain", "services", "platform", "utils", "api"],
+    "app": ["app", "features", "ui", "state", "data", "domain", "services", "platform", "utils", "api"]
+  },
+  "forbiddenExternalByLayer": {
+    "domain": ["^react($|/)", "^react-dom($|/)"],
+    "data": ["^react($|/)", "^react-dom($|/)"]
+  },
+  "bannedCallsByLayer": {
+    "features": [
+      {
+        "rule": "no-imperative-effects-in-features",
+        "calls": ["useEffect", "useLayoutEffect", "useImperativeHandle"],
+        "fix": "Derive estado durante o render (ou useMemo). Para assinaturas, queries ou eventos de navegador/DOM, encapsule em um hook em src/state/ ou src/ui/."
+      },
+      {
+        "rule": "no-imperative-timers-in-features",
+        "calls": ["setTimeout", "setInterval", "requestAnimationFrame", "requestIdleCallback"],
+        "fix": "Evite timers como patch de sincronização na UI. Use eventos declarativos ou encapsule em um primitivo de src/ui/ ou src/platform/."
+      }
+    ]
+  },
+  "banSuppressionComments": true,
+  "requireTestsIn": [
+    {
+      "dir": "src/domain",
+      "testDir": "src/domain/__tests__",
+      "exempt": ["types.ts", "colors.ts", "constants.ts", "index.ts"]
+    }
+  ],
+  "ratchetRules": [
+    "no-imperative-effects-in-features",
+    "no-imperative-timers-in-features",
+    "no-suppression-comments"
+  ]
+}
