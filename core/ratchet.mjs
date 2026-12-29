@@ -25,6 +25,47 @@ function countByRuleAndFile(violations, ratchetSet) {
   return sorted;
 }
 
+/** Histórico de aumentos autorizados, guardado na própria baseline. */
+const INCREASES = "_increases";
+
+function readBaseline(file) {
+  if (!fs.existsSync(file)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    throw new Error(`Baseline ilegível (${path.basename(file)}): ${err.message}`);
+  }
+}
+
+const totalOf = (byFile = {}) => Object.values(byFile).reduce((sum, count) => sum + count, 0);
+
+/** Por regra, e não por arquivo: mover um arquivo não é aumentar a dívida. */
+function increasesBetween(before, after) {
+  return Object.keys(after)
+    .map((rule) => ({ rule, from: totalOf(before[rule]), to: totalOf(after[rule]) }))
+    .filter(({ from, to }) => to > from)
+    .map(({ rule, from, to }) => `${rule}: ${from} -> ${to}`);
+}
+
+function writeBaseline({ rootDir, file, current, allowIncrease, reason }) {
+  const { [INCREASES]: history = [], ...before } = readBaseline(file) ?? { ...current };
+  const changes = increasesBetween(before, current);
+  if (changes.length > 0 && !(allowIncrease && reason?.trim())) {
+    console.error("✗ A baseline não sobe sozinha:\n");
+    for (const change of changes) console.error(`  ${change}`);
+    console.error('\n  Corrija a causa. Se o aumento for mesmo necessário: --allow-increase --reason "<motivo>".');
+    return { ok: false, exitCode: 1 };
+  }
+  if (changes.length > 0) {
+    history.push({ date: new Date().toISOString().slice(0, 10), reason: reason.trim(), changes });
+  }
+  const next = history.length > 0 ? { ...current, [INCREASES]: history } : current;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(next, null, 2) + "\n", "utf8");
+  console.log(`Baseline atualizada em ${toPosix(path.relative(rootDir, file))}.`);
+  return { ok: true, exitCode: 0 };
+}
+
 /**
  * Avalia violações retornadas por qualquer adapter de stack contra a baseline.
  * Retorna `{ ok, exitCode, totalDebt, improvements, regressions, hardErrors }`.
@@ -36,21 +77,18 @@ export function evaluateRatchet({
   ratchetRules = [],
   filesAnalyzed = 0,
   updateBaseline = false,
+  allowIncrease = false,
+  reason = null,
 }) {
   const baselineAbs = path.resolve(rootDir, baselinePath);
   const ratchetSet = new Set(ratchetRules);
   const currentRatchet = countByRuleAndFile(violations, ratchetSet);
 
   if (updateBaseline) {
-    fs.mkdirSync(path.dirname(baselineAbs), { recursive: true });
-    fs.writeFileSync(baselineAbs, JSON.stringify(currentRatchet, null, 2) + "\n", "utf8");
-    console.log(`Baseline atualizada em ${toPosix(path.relative(rootDir, baselineAbs))}.`);
-    return { ok: true, exitCode: 0 };
+    return writeBaseline({ rootDir, file: baselineAbs, current: currentRatchet, allowIncrease, reason });
   }
 
-  const baseline = fs.existsSync(baselineAbs)
-    ? JSON.parse(fs.readFileSync(baselineAbs, "utf8"))
-    : {};
+  const { [INCREASES]: _history, ...baseline } = readBaseline(baselineAbs) ?? {};
 
   const hardErrors = violations.filter((v) => !ratchetSet.has(v.rule));
   const regressions = [];

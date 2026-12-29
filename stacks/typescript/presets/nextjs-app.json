@@ -11,6 +11,7 @@
     "features": ["features", "components", "hooks", "services", "lib", "domain"],
     "app": ["app", "features", "components", "hooks", "services", "lib", "domain"]
   },
+  "noCyclesIn": ["src/features"],
   "forbiddenExternalByLayer": {
     "domain": ["^react($|/)", "^next($|/)"]
   },

@@ -11,6 +11,10 @@
     "repositories": ["repositories", "infra", "common", "domain"],
     "modules": ["modules", "repositories", "infra", "common", "config", "domain"]
   },
+  "layerPatterns": {
+    "domain": ["^domain/", "^modules/[^/]+/domain/"]
+  },
+  "noCyclesIn": ["src/modules"],
   "forbiddenExternalByLayer": {
     "domain": [
       "^@nestjs/",

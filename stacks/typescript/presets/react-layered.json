@@ -14,6 +14,7 @@
     "features": ["features", "ui", "state", "data", "domain", "services", "platform", "utils", "api"],
     "app": ["app", "features", "ui", "state", "data", "domain", "services", "platform", "utils", "api"]
   },
+  "noCyclesIn": ["src/features"],
   "forbiddenExternalByLayer": {
     "domain": ["^react($|/)", "^react-dom($|/)"],
     "data": ["^react($|/)", "^react-dom($|/)"]

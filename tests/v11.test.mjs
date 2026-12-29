@@ -33,7 +33,7 @@ test("preset nestjs-modular: auto-detecta @nestjs/core e bloqueia acoplamento de
     assert.equal(cfg.preset, "nestjs-modular");
 
     const tsSrc = path.join(PKG_ROOT, "node_modules", "typescript");
-    if (!fs.existsSync(tsSrc)) return;
+    assert.ok(fs.existsSync(tsSrc), "Rode `npm install` antes dos testes.");
     fs.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
     fs.symlinkSync(tsSrc, path.join(dir, "node_modules", "typescript"), process.platform === "win32" ? "junction" : "dir");
 
