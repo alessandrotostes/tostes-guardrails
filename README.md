@@ -98,6 +98,15 @@ Veja [orchestration/README.md](orchestration/README.md) para os briefs dos 4 pap
 
 ---
 
+## Releases
+
+Cada merge na `main` cria uma tag e uma release, depois que os testes passam (`scripts/release.mjs`, no CI):
+- se a versão do `package.json` é maior que a última tag, é ela que sai;
+- senão, o número sobe a partir da última tag, pelos commits: `feat` → minor, `feat!` ou `BREAKING CHANGE:` → major, o
+  restante → patch. O CI não escreve na `main`: o `package.json` com o número novo fica só na tag.
+
+---
+
 ## Como criar uma nova bifurcação de stack
 
 Veja [stacks/_template/README.md](stacks/_template/README.md):
