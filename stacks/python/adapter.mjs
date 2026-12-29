@@ -32,14 +32,12 @@ function getLayer(relPosix, srcRelPosix) {
 export function analyze({ rootDir, config }) {
   const srcAbs = path.resolve(rootDir, config.srcDir);
   const srcRelPosix = toPosix(config.srcDir);
-  const files = walkPy(srcAbs);
+  const files = walkPy(srcAbs).filter((file) => !isTestFile(toPosix(path.relative(rootDir, file))));
   const violations = [];
   const layerNames = new Set(Object.keys(config.layers ?? {}));
 
   for (const fileAbs of files) {
     const rel = toPosix(path.relative(rootDir, fileAbs));
-    if (isTestFile(rel)) continue;
-
     const lines = fs.readFileSync(fileAbs, "utf8").split(/\r?\n/);
     const layer = getLayer(rel, srcRelPosix);
     const allowedLayerSet = layer && config.layers[layer] ? new Set(config.layers[layer]) : null;

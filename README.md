@@ -40,9 +40,9 @@ tostes-guardrails/
 
 ## Como usar em qualquer projeto (em qualquer máquina)
 
-### 1. Instalar direto do GitHub (ou fixar em uma tag, ex. `#v1.1.0`)
+### 1. Instalar direto do GitHub (ou fixar em uma tag, ex. `#v1.2.0`)
 ```bash
-npm i -D github:alessandrotostes/tostes-guardrails#v1.1.0
+npm i -D github:alessandrotostes/tostes-guardrails#v1.2.0
 ```
 
 ### 2. Inicializar em 1 comando (com auto-detecção de stack)
@@ -60,17 +60,40 @@ npx guardrails-init . --stack python --preset python-layered --name "Minha API"
 npm run verify                       # arch + types + unit (inner loop rápido)
 npm run verify:all                   # arch + build + unit + E2E em navegador aberto localmente
 npm run arch:check                   # validação arquitetural + ratchet (+ oxlint se habilitado)
-npm run arch:update-baseline         # trava reduções após jardinagem
+npm run arch:update-baseline         # trava reduções após jardinagem (não aceita aumento)
+npx guardrails-arch --self-test      # planta erros conhecidos e confere se são acusados
 npx guardrails-verify features       # lista verification/feature-map.yaml
 npx guardrails-worktree create feat  # abre git worktree isolado para agente paralelo
 npx guardrails-worktree verify feat  # valida worktree antes de integrar
 npx guardrails-worktree clean feat --delete-branch
 ```
 
-### 4. Integração opcional com `oxlint` (`oxc-project/oxc`)
+### 4. Verificação que não aprova no vazio (v1.2)
+
+- **Imports:** segue os aliases do `tsconfig` (`@/...`), `export ... from`, `import()` e `require()`. Com outro arquivo de
+  configuração, use `"tsconfig": "tsconfig.x.json"`.
+- **Zero arquivos é erro** (saída 2), assim como baseline ou relatório do oxlint ilegível.
+- **Regras sem efeito** (camada sem arquivos, pasta sem camada) aparecem como aviso; `"requireActiveRules": true` faz reprovar.
+- **A baseline não sobe sozinha:** exige `--allow-increase --reason "<motivo>"`, e o motivo fica gravado nela.
+- **Autoteste:** `guardrails-arch --self-test` planta em memória um erro por regra e reprova se algum passar. Nada é gravado.
+  Por enquanto, só na stack TypeScript.
+
+| Opção | Para quê | Exemplo |
+|---|---|---|
+| `layerPatterns` | camada fora da raiz de `srcDir` (regex a partir dela) | `{ "domain": ["^modules/[^/]+/domain/"] }` |
+| `noCyclesIn` | recusa ciclo entre as subpastas | `["src/modules"]` |
+| `allowExternalTypeImports` | libera `import type` de pacote proibido na camada | `true` |
+| `requireSuppressionReason` | supressão sem motivo escrito na linha reprova | `true` |
+| `requireActiveRules` | regra que não alcança nenhum arquivo reprova | `true` |
+
+**Ao atualizar da 1.1:** os presets passam a recusar ciclos (`src/modules` ou `src/features`), e o `nestjs-modular` passa a
+enxergar o domínio dentro dos módulos. Podem aparecer violações que já existiam. Para tratá-las aos poucos, ponha a regra em
+`ratchetRules` e grave a baseline com um motivo.
+
+### 5. Integração opcional com `oxlint` (`oxc-project/oxc`)
 Adicione `"oxlint": { "enabled": true, "typeAware": false }` ao `guardrails.config.json` para rodar `oxlint --format json` em milissegundos e alimentar as violações no mesmo `tooling/arch-baseline.json` (*ratchet*).
 
-### 5. Orquestração Multi-Agentes
+### 6. Orquestração Multi-Agentes
 Veja [orchestration/README.md](orchestration/README.md) para os briefs dos 4 papéis (`architect`, `implementer`, `verifier`, `gardener`) e os playbooks (`blast-radius`, `statechart`, `unslop`, `maintain-feature-map`).
 
 ---

@@ -61,7 +61,7 @@ test("guardrails-init auto-detecta TypeScript/React e cria guardrails.config.jso
 test("stack typescript: valida camadas, bloqueia useEffect e aplica ratchet universal", () => {
   const dir = makeTempTsProject();
   const tsSrc = path.join(PKG_ROOT, "node_modules", "typescript");
-  if (!fs.existsSync(tsSrc)) return;
+  assert.ok(fs.existsSync(tsSrc), "Rode `npm install` antes dos testes.");
 
   fs.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
   fs.symlinkSync(tsSrc, path.join(dir, "node_modules", "typescript"), process.platform === "win32" ? "junction" : "dir");

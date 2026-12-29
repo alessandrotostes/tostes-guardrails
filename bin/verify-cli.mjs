@@ -18,15 +18,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findConfigPath, loadGuardrailsConfig } from "../core/config.mjs";
+import { packageManagerOf } from "../core/package-manager.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ARCH_BIN = path.join(__dirname, "arch-check.mjs");
 const ROOT = process.cwd();
 const REPORT_DIR = path.join(ROOT, "scratch");
 const REPORT_PATH = path.join(REPORT_DIR, "verify-report.json");
-
-const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
 
 function readPkgScripts() {
   const pkgPath = path.join(ROOT, "package.json");
@@ -100,6 +98,7 @@ function main() {
   }
 
   const scripts = readPkgScripts();
+  const packages = packageManagerOf(ROOT);
   const steps = [];
   const exec = (name, commandLine) => {
     const result = runShell(name, commandLine);
@@ -110,22 +109,22 @@ function main() {
   const runArch = () => exec("arch", `node "${ARCH_BIN}"`);
   const runTypes = () => {
     if (cfg.stages?.types) return exec("types", cfg.stages.types);
-    if (fs.existsSync(path.join(ROOT, "tsconfig.json"))) return exec("types", `${npxCmd} tsc --noEmit`);
+    if (fs.existsSync(path.join(ROOT, "tsconfig.json"))) return exec("types", packages.exec("tsc --noEmit"));
     return true;
   };
   const runUnit = () => {
     if (cfg.stages?.unit) return exec("unit", cfg.stages.unit);
-    if (scripts.test) return exec("unit", `${npmCmd} test`);
+    if (scripts.test) return exec("unit", packages.run("test"));
     return true;
   };
   const runBuild = () => {
     if (cfg.stages?.build) return exec("build", cfg.stages.build);
-    if (scripts.build) return exec("build", `${npmCmd} run build`);
+    if (scripts.build) return exec("build", packages.run("build"));
     return runTypes();
   };
   const runE2E = (spec) => {
     const headedFlag = !process.env.CI && cfg.e2e?.headedLocal !== false ? " --headed" : "";
-    const base = cfg.e2e?.command ?? `${npxCmd} playwright test`;
+    const base = cfg.e2e?.command ?? packages.exec("playwright test");
     const extra = spec ? ` ${spec}` : "";
     return exec("e2e", `${base}${headedFlag}${extra}`);
   };

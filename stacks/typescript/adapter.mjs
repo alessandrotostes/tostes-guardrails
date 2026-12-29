@@ -5,10 +5,15 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { PKG_ROOT } from "../../core/config.mjs";
+import { findCycles } from "../../core/cycles.mjs";
 import { toPosix } from "../../core/ratchet.mjs";
+import { compilerOptionsOf, createResolver, importOf } from "./imports.mjs";
 import { runOxlint } from "./oxlint.mjs";
+export { plant } from "./plant.mjs";
 
-async function loadTypeScript(rootDir) {
+const SUPPRESSION = /@(?:ts-ignore|ts-nocheck|ts-expect-error)|(?:eslint|oxlint)-disable(?:-next-line|-line)?/g;
+
+export async function loadTypeScript(rootDir) {
   for (const pkgPath of [path.join(rootDir, "package.json"), path.join(PKG_ROOT, "package.json")]) {
     if (!fs.existsSync(pkgPath)) continue;
     try {
@@ -44,40 +49,117 @@ function isTestFile(relPosix) {
   );
 }
 
-function getLayer(relPosix, srcRelPosix) {
-  const prefix = srcRelPosix.replace(/\/+$/, "") + "/";
-  if (!relPosix.startsWith(prefix)) return null;
-  const rest = relPosix.slice(prefix.length).split("/");
-  return rest.length >= 2 ? rest[0] : null;
+/** Motivo escrito: depois de `--` no eslint/oxlint; no TypeScript, qualquer texto depois da diretiva. */
+function hasReason(directive, restOfLine) {
+  const text = restOfLine.replace(/\*\/.*$/, "");
+  const reason = directive.startsWith("@ts-") ? text : (text.split(/\s--\s/)[1] ?? "");
+  return /\p{L}{3,}/u.test(reason);
 }
 
-export async function analyze({ rootDir, config }) {
+/** Camada do arquivo: a do primeiro padrão que casar em `layerPatterns`; senão, a primeira pasta de `srcDir`. */
+export function createLayerOf(config) {
+  const prefix = toPosix(config.srcDir).replace(/\/+$/, "") + "/";
+  const patterns = Object.entries(config.layerPatterns ?? {}).flatMap(([layer, sources]) =>
+    sources.map((source) => ({ layer, regex: new RegExp(source) }))
+  );
+  return (rel) => {
+    if (!rel.startsWith(prefix)) return null;
+    const inside = rel.slice(prefix.length);
+    const named = patterns.find(({ regex }) => regex.test(inside));
+    if (named) return named.layer;
+    const segments = inside.split("/");
+    return segments.length >= 2 ? segments[0] : null;
+  };
+}
+
+/** Pasta logo abaixo de `dir` em que o arquivo está, ex.: `src/features/a/x.ts` → `a`. */
+export function groupIn(dir, rel) {
+  const prefix = toPosix(dir).replace(/\/+$/, "") + "/";
+  const segments = rel.startsWith(prefix) ? rel.slice(prefix.length).split("/") : [];
+  return segments.length >= 2 ? segments[0] : null;
+}
+
+/** Arquivos de produção (sem testes), já com os do `overlay`. */
+export function sourceFiles({ rootDir, config, overlay = {} }) {
+  const onDisk = walkFiles(path.resolve(rootDir, config.srcDir)).map((file) => toPosix(path.relative(rootDir, file)));
+  return [...new Set([...onDisk, ...Object.keys(overlay)])].filter((rel) => !isTestFile(rel)).sort();
+}
+
+function cycleViolations(edgesByDir) {
+  const violations = [];
+  for (const [dir, edges] of edgesByDir) {
+    const graph = new Map([...edges].map(([group, targets]) => [group, new Set(targets.keys())]));
+    for (const cycle of findCycles(graph)) {
+      const { file, line } = edges.get(cycle[0]).get(cycle[1]);
+      violations.push({
+        rule: "no-dependency-cycles",
+        file,
+        line,
+        message: `Ciclo em ${dir}: ${cycle.join(" → ")}.`,
+        fix: "Leve o que é comum para o grupo do qual os outros já dependem, ou inverta uma das dependências.",
+      });
+    }
+  }
+  return violations;
+}
+
+/** Regras configuradas que não alcançam nenhum arquivo, e pastas que nenhuma camada protege. */
+function inactiveRulesOf({ config, layersFound, edgesByDir, rootDir }) {
+  const guarded = new Set([...Object.keys(config.forbiddenExternalByLayer), ...Object.keys(config.bannedCallsByLayer)]);
+  const declared = Object.keys(config.layers);
+  const loose = [...layersFound].filter((layer) => !(layer in config.layers)).sort();
+  return [
+    ...[...guarded].filter((layer) => !layersFound.has(layer)).map((layer) => `camada "${layer}": nenhum arquivo.`),
+    ...(declared.length > 0 && loose.length > 0 ? [`pastas sem camada declarada em "layers": ${loose.join(", ")}.`] : []),
+    ...[...edgesByDir].filter(([, edges]) => edges.size === 0).map(([dir]) => `noCyclesIn "${dir}": nenhum grupo.`),
+    ...(config.requireTestsIn ?? [])
+      .filter(({ dir }) => !fs.existsSync(path.resolve(rootDir, dir)))
+      .map(({ dir }) => `requireTestsIn "${dir}": pasta não existe.`),
+  ];
+}
+
+export async function analyze({ rootDir, config, overlay = {} }) {
   const ts = await loadTypeScript(rootDir);
-  const srcAbs = path.resolve(rootDir, config.srcDir);
   const srcRelPosix = toPosix(config.srcDir);
-  const files = walkFiles(srcAbs);
+  const files = sourceFiles({ rootDir, config, overlay });
+  const layerOf = createLayerOf(config);
+  const resolve = createResolver(ts, rootDir, compilerOptionsOf(ts, rootDir, config.tsconfig));
+  const edgesByDir = new Map((config.noCyclesIn ?? []).map((dir) => [dir, new Map()]));
+  const layersFound = new Set();
   const violations = [];
 
-  for (const fileAbs of files) {
-    const rel = toPosix(path.relative(rootDir, fileAbs));
-    if (isTestFile(rel)) continue;
-
-    const content = fs.readFileSync(fileAbs, "utf8");
+  for (const rel of files) {
+    const fileAbs = path.resolve(rootDir, rel);
+    const content = overlay[rel] ?? fs.readFileSync(fileAbs, "utf8");
     const sourceFile = ts.createSourceFile(fileAbs, content, ts.ScriptTarget.Latest, true);
-    const layer = getLayer(rel, srcRelPosix);
+    const layer = layerOf(rel);
+    if (layer) layersFound.add(layer);
+    for (const [dir, edges] of edgesByDir) {
+      const group = groupIn(dir, rel);
+      if (group && !edges.has(group)) edges.set(group, new Map());
+    }
     const lineOf = (pos) => sourceFile.getLineAndCharacterOfPosition(pos).line + 1;
 
-    if (config.banSuppressionComments) {
-      const suppressionRegex = /@(?:ts-ignore|ts-nocheck|ts-expect-error)|eslint-disable(?:-next-line|-line)?/g;
-      let match;
-      while ((match = suppressionRegex.exec(content)) !== null) {
-        violations.push({
-          rule: "no-suppression-comments",
-          file: rel,
-          line: lineOf(match.index),
-          message: `Comentário de supressão "${match[0]}" encontrado.`,
-          fix: "Corrija a causa raiz no tipo/código em vez de silenciar o verificador.",
-        });
+    if (config.banSuppressionComments || config.requireSuppressionReason) {
+      for (const match of content.matchAll(SUPPRESSION)) {
+        const found = { file: rel, line: lineOf(match.index) };
+        if (config.banSuppressionComments) {
+          violations.push({
+            ...found,
+            rule: "no-suppression-comments",
+            message: `Comentário de supressão "${match[0]}" encontrado.`,
+            fix: "Corrija a causa raiz no tipo/código em vez de silenciar o verificador.",
+          });
+        }
+        const restOfLine = content.slice(match.index + match[0].length).split("\n", 1)[0];
+        if (config.requireSuppressionReason && !hasReason(match[0], restOfLine)) {
+          violations.push({
+            ...found,
+            rule: "suppression-needs-reason",
+            message: `"${match[0]}" sem motivo escrito.`,
+            fix: 'Corrija a causa raiz ou escreva o motivo na mesma linha, ex.: "-- <motivo>".',
+          });
+        }
       }
     }
 
@@ -88,8 +170,9 @@ export async function analyze({ rootDir, config }) {
     const bannedCallsRules = layer && config.bannedCallsByLayer[layer] ? config.bannedCallsByLayer[layer] : [];
 
     function visit(node) {
-      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-        const spec = node.moduleSpecifier.text;
+      const found = importOf(ts, node);
+      if (found) {
+        const { spec, typeOnly } = found;
         const line = lineOf(node.getStart(sourceFile));
 
         for (const bi of config.bannedImports ?? []) {
@@ -108,7 +191,7 @@ export async function analyze({ rootDir, config }) {
         }
 
         for (const pat of forbiddenExternal) {
-          if (pat.test(spec)) {
+          if (pat.test(spec) && !(typeOnly && config.allowExternalTypeImports)) {
             violations.push({
               rule: "layer-boundaries",
               file: rel,
@@ -119,19 +202,21 @@ export async function analyze({ rootDir, config }) {
           }
         }
 
-        if (spec.startsWith(".")) {
-          const resolved = path.resolve(path.dirname(fileAbs), spec);
-          const targetRel = toPosix(path.relative(rootDir, resolved));
-          const targetLayer = getLayer(targetRel, srcRelPosix);
-          if (allowedLayerSet && targetLayer && !allowedLayerSet.has(targetLayer)) {
-            violations.push({
-              rule: "layer-boundaries",
-              file: rel,
-              line,
-              message: `Violação de camada: "${layer}" não pode importar "${targetLayer}" (${spec}).`,
-              fix: `Camadas permitidas para "${layer}": [${[...allowedLayerSet].join(", ")}].`,
-            });
-          }
+        const target = resolve(spec, fileAbs);
+        const targetRel = target && toPosix(path.relative(rootDir, target));
+        const targetLayer = targetRel && layerOf(targetRel);
+        if (allowedLayerSet && targetLayer && !allowedLayerSet.has(targetLayer)) {
+          violations.push({
+            rule: "layer-boundaries",
+            file: rel,
+            line,
+            message: `Violação de camada: "${layer}" não pode importar "${targetLayer}" (${spec}).`,
+            fix: `Camadas permitidas para "${layer}": [${[...allowedLayerSet].join(", ")}].`,
+          });
+        }
+        for (const [dir, edges] of targetRel ? edgesByDir : []) {
+          const [from, to] = [groupIn(dir, rel), groupIn(dir, targetRel)];
+          if (from && to && from !== to && !edges.get(from).has(to)) edges.get(from).set(to, { file: rel, line });
         }
       }
 
@@ -162,6 +247,7 @@ export async function analyze({ rootDir, config }) {
 
     visit(sourceFile);
   }
+  violations.push(...cycleViolations(edgesByDir));
 
   for (const req of config.requireTestsIn ?? []) {
     const modDir = path.resolve(rootDir, req.dir);
@@ -169,10 +255,11 @@ export async function analyze({ rootDir, config }) {
     if (!fs.existsSync(modDir)) continue;
 
     const exempt = new Set(req.exempt ?? []);
-    const modules = fs
-      .readdirSync(modDir, { withFileTypes: true })
-      .filter((d) => d.isFile() && /\.tsx?$/.test(d.name) && !d.name.endsWith(".d.ts") && !exempt.has(d.name))
-      .map((d) => d.name.replace(/\.tsx?$/, ""));
+    const modules = files
+      .filter((rel) => path.posix.dirname(rel) === toPosix(req.dir).replace(/\/+$/, ""))
+      .map((rel) => path.posix.basename(rel))
+      .filter((name) => !name.endsWith(".d.ts") && !exempt.has(name))
+      .map((name) => name.replace(/\.tsx?$/, ""));
 
     const testContents = walkFiles(testDir, [".ts", ".tsx"])
       .map((f) => fs.readFileSync(f, "utf8"))
@@ -197,5 +284,6 @@ export async function analyze({ rootDir, config }) {
     violations.push(...oxViolations);
   }
 
-  return { filesAnalyzed: files.length, violations };
+  const inactiveRules = inactiveRulesOf({ config, layersFound, edgesByDir, rootDir });
+  return { filesAnalyzed: files.length, violations, inactiveRules };
 }

@@ -10,14 +10,15 @@ import { toPosix } from "../../core/ratchet.mjs";
  * `{ rule, file, line, message, fix }`.
  */
 export function parseOxlintJson(rawOutput, rootDir) {
-  if (!rawOutput || !rawOutput.trim()) return [];
   let parsed;
   try {
     parsed = JSON.parse(rawOutput);
   } catch {
-    return [];
+    // Sem relatório não há medição: aprovar aqui esconderia uma falha do próprio oxlint.
+    throw new Error(`Relatório do oxlint vazio ou ilegível: ${String(rawOutput).slice(0, 200)}`);
   }
-  const diagnostics = Array.isArray(parsed) ? parsed : parsed.diagnostics ?? [];
+  const diagnostics = Array.isArray(parsed) ? parsed : parsed?.diagnostics;
+  if (!Array.isArray(diagnostics)) throw new Error("Relatório do oxlint sem a lista de diagnósticos.");
   const violations = [];
 
   for (const d of diagnostics) {
