@@ -79,20 +79,17 @@ export function groupIn(dir, rel) {
   return segments.length >= 2 ? segments[0] : null;
 }
 
-/** Converte padrões simples de exclusão (prefixo de pasta, `*`, `**`) em predicado POSIX. */
+const GLOB_TOKENS = { "**/": "(?:.*/)?", "**": ".*", "*": "[^/]*" };
+
+/**
+ * Converte padrões simples de exclusão (caminho, `*`, `**`) em predicado POSIX.
+ * Tudo é trocado de uma vez: em trocas seguidas, a do `*` estragaria o `.*` que a do `**` acabou de escrever.
+ */
 export function createExcludeMatcher(patterns = []) {
   const regexes = (patterns ?? []).filter(Boolean).map((raw) => {
-    const p = toPosix(String(raw)).replace(/^\.\//, "");
-    if (p.endsWith("/")) {
-      const escaped = p.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-      return new RegExp(`^${escaped}`);
-    }
-    const escaped = p
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*\//g, "(?:.*/)?")
-      .replace(/\*\*/g, ".*")
-      .replace(/\*/g, "[^/]*");
-    return new RegExp(`^${escaped}(?:/.*)?$`);
+    const pattern = toPosix(String(raw)).replace(/^\.\//, "");
+    const source = pattern.replace(/\*\*\/|\*\*|\*|[.+?^${}()|[\]\\]/g, (token) => GLOB_TOKENS[token] ?? `\\${token}`);
+    return new RegExp(pattern.endsWith("/") ? `^${source}` : `^${source}(?:/.*)?$`);
   });
   return (relPosix) => regexes.some((re) => re.test(relPosix));
 }

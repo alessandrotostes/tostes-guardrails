@@ -81,6 +81,7 @@ npx guardrails-worktree clean feat --delete-branch
 | Opção | Para quê | Exemplo |
 |---|---|---|
 | `layerPatterns` | camada fora da raiz de `srcDir` (regex a partir dela) | `{ "domain": ["^modules/[^/]+/domain/"] }` |
+| `exclude` | ignora código gerado; `*` fica numa pasta, `**` atravessa quantas houver | `["**/generated/**"]` |
 | `noCyclesIn` | recusa ciclo entre as subpastas | `["src/modules"]` |
 | `allowExternalTypeImports` | libera `import type` de pacote proibido na camada | `true` |
 | `requireSuppressionReason` | supressão sem motivo escrito na linha reprova | `true` |
