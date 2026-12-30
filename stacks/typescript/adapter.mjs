@@ -79,10 +79,31 @@ export function groupIn(dir, rel) {
   return segments.length >= 2 ? segments[0] : null;
 }
 
-/** Arquivos de produção (sem testes), já com os do `overlay`. */
+/** Converte padrões simples de exclusão (prefixo de pasta, `*`, `**`) em predicado POSIX. */
+export function createExcludeMatcher(patterns = []) {
+  const regexes = (patterns ?? []).filter(Boolean).map((raw) => {
+    const p = toPosix(String(raw)).replace(/^\.\//, "");
+    if (p.endsWith("/")) {
+      const escaped = p.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+      return new RegExp(`^${escaped}`);
+    }
+    const escaped = p
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*\//g, "(?:.*/)?")
+      .replace(/\*\*/g, ".*")
+      .replace(/\*/g, "[^/]*");
+    return new RegExp(`^${escaped}(?:/.*)?$`);
+  });
+  return (relPosix) => regexes.some((re) => re.test(relPosix));
+}
+
+/** Arquivos de produção (sem testes nem excluídos), já com os do `overlay`. */
 export function sourceFiles({ rootDir, config, overlay = {} }) {
+  const isExcluded = createExcludeMatcher(config.exclude);
   const onDisk = walkFiles(path.resolve(rootDir, config.srcDir)).map((file) => toPosix(path.relative(rootDir, file)));
-  return [...new Set([...onDisk, ...Object.keys(overlay)])].filter((rel) => !isTestFile(rel)).sort();
+  return [...new Set([...onDisk, ...Object.keys(overlay)])]
+    .filter((rel) => !isTestFile(rel) && !isExcluded(rel))
+    .sort();
 }
 
 function cycleViolations(edgesByDir) {
@@ -251,28 +272,67 @@ export async function analyze({ rootDir, config, overlay = {} }) {
 
   for (const req of config.requireTestsIn ?? []) {
     const modDir = path.resolve(rootDir, req.dir);
-    const testDir = path.resolve(rootDir, req.testDir);
     if (!fs.existsSync(modDir)) continue;
 
+    const reqDirPosix = toPosix(req.dir).replace(/\/+$/, "");
     const exempt = new Set(req.exempt ?? []);
-    const modules = files
-      .filter((rel) => path.posix.dirname(rel) === toPosix(req.dir).replace(/\/+$/, ""))
-      .map((rel) => path.posix.basename(rel))
-      .filter((name) => !name.endsWith(".d.ts") && !exempt.has(name))
-      .map((name) => name.replace(/\.tsx?$/, ""));
+    const candidates = files.filter((rel) => {
+      const dir = path.posix.dirname(rel);
+      const inScope = req.recursive ? dir === reqDirPosix || dir.startsWith(`${reqDirPosix}/`) : dir === reqDirPosix;
+      if (!inScope) return false;
+      const base = path.posix.basename(rel);
+      return !base.endsWith(".d.ts") && !exempt.has(base);
+    });
 
+    if (req.colocated) {
+      const allTests = walkFiles(modDir, [".ts", ".tsx"])
+        .map((f) => toPosix(path.relative(rootDir, f)))
+        .filter((rel) => isTestFile(rel));
+      const testsByDir = new Map();
+      for (const testRel of allTests) {
+        const d = path.posix.dirname(testRel);
+        const list = testsByDir.get(d) ?? [];
+        list.push({ rel: testRel, content: fs.readFileSync(path.resolve(rootDir, testRel), "utf8") });
+        testsByDir.set(d, list);
+      }
+
+      for (const rel of candidates) {
+        const dir = path.posix.dirname(rel);
+        const mod = path.posix.basename(rel).replace(/\.tsx?$/, "");
+        const siblings = testsByDir.get(dir) ?? [];
+        const hasSiblingSpec = siblings.some((t) =>
+          new RegExp(`/${mod}\\.(?:spec|test)\\.tsx?$`).test(`/${path.posix.basename(t.rel)}`),
+        );
+        const importedBySibling = siblings.some((t) =>
+          new RegExp(`from\\s+["']\\.\\/${mod}(?:\\.js|\\.tsx?)?["']`).test(t.content),
+        );
+        if (!hasSiblingSpec && !importedBySibling) {
+          violations.push({
+            rule: "domain-requires-tests",
+            file: rel,
+            line: 1,
+            message: `Módulo "${rel}" não possui teste colocado ao lado ("${dir}/${mod}.spec.ts").`,
+            fix: `Crie testes unitários em "${dir}/${mod}.spec.ts" cobrindo as regras deste módulo.`,
+          });
+        }
+      }
+      continue;
+    }
+
+    const testDir = path.resolve(rootDir, req.testDir);
     const testContents = walkFiles(testDir, [".ts", ".tsx"])
       .map((f) => fs.readFileSync(f, "utf8"))
       .join("\n");
 
-    for (const mod of modules) {
+    for (const rel of candidates) {
+      const mod = path.posix.basename(rel).replace(/\.tsx?$/, "");
       const importedRegex = new RegExp(`from\\s+["'][^"']*\\/${mod}(?:\\.js|\\.tsx?)?["']`);
       if (!importedRegex.test(testContents)) {
         violations.push({
           rule: "domain-requires-tests",
-          file: toPosix(path.join(req.dir, `${mod}.ts`)),
+          file: rel,
           line: 1,
-          message: `Módulo "${req.dir}/${mod}" não é importado por nenhum teste em "${req.testDir}".`,
+          message: `Módulo "${rel}" não é importado por nenhum teste em "${req.testDir}".`,
           fix: `Crie testes unitários em "${req.testDir}/${mod}.test.ts" cobrindo as regras deste módulo.`,
         });
       }
@@ -280,7 +340,8 @@ export async function analyze({ rootDir, config, overlay = {} }) {
   }
 
   if (config.oxlint) {
-    const oxViolations = runOxlint({ rootDir, config });
+    const isExcluded = createExcludeMatcher(config.exclude);
+    const oxViolations = runOxlint({ rootDir, config }).filter((v) => !isExcluded(v.file));
     violations.push(...oxViolations);
   }
 
