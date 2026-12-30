@@ -43,6 +43,15 @@ export function findConfigPath(rootDir, explicitPath = null) {
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
 }
 
+function mergeMap(base = {}, override = {}) {
+  const merged = { ...base };
+  for (const [k, v] of Object.entries(override ?? {})) {
+    if (v === null) delete merged[k];
+    else merged[k] = v;
+  }
+  return merged;
+}
+
 export function loadGuardrailsConfig(rootDir, explicitPath = null) {
   const cfgPath = findConfigPath(rootDir, explicitPath);
   if (!fs.existsSync(cfgPath)) {
@@ -68,6 +77,7 @@ export function loadGuardrailsConfig(rootDir, explicitPath = null) {
   return {
     stack,
     srcDir: "src",
+    exclude: [],
     baselinePath: "tooling/arch-baseline.json",
     featureMapPath: "verification/feature-map.yaml",
     e2e: { headedLocal: true },
@@ -87,16 +97,10 @@ export function loadGuardrailsConfig(rootDir, explicitPath = null) {
     ...baseCfg,
     ...userCfg,
     e2e: { headedLocal: true, ...(baseCfg.e2e ?? {}), ...(userCfg.e2e ?? {}) },
-    stages: { ...(baseCfg.stages ?? {}), ...(userCfg.stages ?? {}) },
-    layers: { ...(baseCfg.layers ?? {}), ...(userCfg.layers ?? {}) },
-    layerPatterns: { ...(baseCfg.layerPatterns ?? {}), ...(userCfg.layerPatterns ?? {}) },
-    forbiddenExternalByLayer: {
-      ...(baseCfg.forbiddenExternalByLayer ?? {}),
-      ...(userCfg.forbiddenExternalByLayer ?? {}),
-    },
-    bannedCallsByLayer: {
-      ...(baseCfg.bannedCallsByLayer ?? {}),
-      ...(userCfg.bannedCallsByLayer ?? {}),
-    },
+    stages: mergeMap(baseCfg.stages, userCfg.stages),
+    layers: mergeMap(baseCfg.layers, userCfg.layers),
+    layerPatterns: mergeMap(baseCfg.layerPatterns, userCfg.layerPatterns),
+    forbiddenExternalByLayer: mergeMap(baseCfg.forbiddenExternalByLayer, userCfg.forbiddenExternalByLayer),
+    bannedCallsByLayer: mergeMap(baseCfg.bannedCallsByLayer, userCfg.bannedCallsByLayer),
   };
 }
