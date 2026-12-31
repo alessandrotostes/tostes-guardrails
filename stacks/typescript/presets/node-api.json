@@ -23,6 +23,8 @@
     ]
   },
   "banSuppressionComments": true,
+  "noDuplicateBlocks": { "minLines": 12 },
+  "banSkippedTests": true,
   "requireTestsIn": [
     {
       "dir": "src/domain",
