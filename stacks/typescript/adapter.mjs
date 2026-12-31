@@ -9,6 +9,13 @@ import { findCycles } from "../../core/cycles.mjs";
 import { toPosix } from "../../core/ratchet.mjs";
 import { compilerOptionsOf, createResolver, importOf } from "./imports.mjs";
 import { runOxlint } from "./oxlint.mjs";
+import {
+  checkDuplicateBlocks,
+  checkDuplicateJsxIds,
+  checkExplicitAny,
+  checkFileAndFunctionSize,
+  checkSkippedTests,
+} from "./quality.mjs";
 export { plant } from "./plant.mjs";
 
 const SUPPRESSION = /@(?:ts-ignore|ts-nocheck|ts-expect-error)|(?:eslint|oxlint)-disable(?:-next-line|-line)?/g;
@@ -103,6 +110,18 @@ export function sourceFiles({ rootDir, config, overlay = {} }) {
   const onDisk = walkFiles(path.resolve(rootDir, config.srcDir)).map((file) => toPosix(path.relative(rootDir, file)));
   return [...new Set([...onDisk, ...Object.keys(overlay)])]
     .filter((rel) => !isTestFile(rel) && !isExcluded(rel))
+    .sort();
+}
+
+/** Arquivos de teste em `srcDir` e `testDirs` (mais eventuais testes do `overlay`), respeitando `exclude`. */
+export function testFiles({ rootDir, config, overlay = {} }) {
+  const isExcluded = createExcludeMatcher(config.exclude);
+  const dirs = [config.srcDir, ...(config.testDirs ?? [])];
+  const onDisk = dirs.flatMap((dir) =>
+    walkFiles(path.resolve(rootDir, dir)).map((file) => toPosix(path.relative(rootDir, file)))
+  );
+  return [...new Set([...onDisk, ...Object.keys(overlay)])]
+    .filter((rel) => isTestFile(rel) && !isExcluded(rel))
     .sort();
 }
 
@@ -267,8 +286,40 @@ export async function analyze({ rootDir, config, overlay = {} }) {
     }
 
     visit(sourceFile);
+
+    if (config.banDuplicateJsxIds) {
+      violations.push(...checkDuplicateJsxIds(ts, sourceFile, rel, lineOf));
+    }
+    if (config.noDuplicateBlocks) {
+      violations.push(...checkDuplicateBlocks(content, rel, config.noDuplicateBlocks));
+    }
+    if (config.maxFileLines || config.maxFunctionLines) {
+      violations.push(
+        ...checkFileAndFunctionSize(
+          ts,
+          sourceFile,
+          content,
+          rel,
+          { maxFileLines: config.maxFileLines, maxFunctionLines: config.maxFunctionLines },
+          lineOf
+        )
+      );
+    }
+    if (config.banExplicitAny) {
+      violations.push(...checkExplicitAny(ts, sourceFile, rel, lineOf));
+    }
   }
   violations.push(...cycleViolations(edgesByDir));
+
+  if (config.banSkippedTests) {
+    for (const rel of testFiles({ rootDir, config, overlay })) {
+      const fileAbs = path.resolve(rootDir, rel);
+      const content = overlay[rel] ?? fs.readFileSync(fileAbs, "utf8");
+      const sourceFile = ts.createSourceFile(fileAbs, content, ts.ScriptTarget.Latest, true);
+      const lineOf = (pos) => sourceFile.getLineAndCharacterOfPosition(pos).line + 1;
+      violations.push(...checkSkippedTests(ts, sourceFile, rel, lineOf));
+    }
+  }
 
   for (const req of config.requireTestsIn ?? []) {
     const modDir = path.resolve(rootDir, req.dir);

@@ -85,6 +85,13 @@ npx guardrails-worktree clean feat --delete-branch
 | `allowExternalTypeImports` | libera `import type` de pacote proibido na camada | `true` |
 | `requireSuppressionReason` | supressão sem motivo escrito na linha reprova | `true` |
 | `requireActiveRules` | regra que não alcança nenhum arquivo reprova | `true` |
+| `banDuplicateJsxIds` | recusa `id="..."` literal duplicado na mesma árvore JSX | `true` |
+| `noDuplicateBlocks` | recusa blocos idênticos de `>= N` linhas no mesmo arquivo | `{ "minLines": 12 }` |
+| `maxFileLines` | teto de linhas por arquivo (integrável ao ratchet) | `600` |
+| `maxFunctionLines` | teto de linhas por função/componente (integrável ao ratchet) | `150` |
+| `banExplicitAny` | recusa `any` explícito fora de `.d.ts` (integrável ao ratchet) | `true` |
+| `banSkippedTests` | recusa `.skip`, `.only`, `xit`, `fit` em testes (`srcDir` + `testDirs`) | `true` |
+| `testDirs` | pastas extras de testes (ex.: E2E) verificadas por `banSkippedTests` | `["tests"]` |
 
 **Ao atualizar da 1.1:** os presets passam a recusar ciclos (`src/modules` ou `src/features`), e o `nestjs-modular` passa a
 enxergar o domínio dentro dos módulos. Podem aparecer violações que já existiam. Para tratá-las aos poucos, ponha a regra em

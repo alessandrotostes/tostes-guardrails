@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { toPosix } from "../../core/ratchet.mjs";
-import { createLayerOf, groupIn, loadTypeScript, sourceFiles } from "./adapter.mjs";
+import { createLayerOf, groupIn, loadTypeScript, sourceFiles, testFiles } from "./adapter.mjs";
 import { compilerOptionsOf } from "./imports.mjs";
 
 /** Um pacote que o padrão deveria recusar, ex.: `^@nestjs/` → `@nestjs/planted`. */
@@ -88,6 +88,67 @@ export async function plant({ rootDir, config }) {
     if (config.banSuppressionComments) add("no-suppression-comments", "@ts-ignore", { [files[0]]: "// @ts-ignore" });
     if (config.requireSuppressionReason) {
       add("suppression-needs-reason", "eslint-disable sem motivo", { [files[0]]: "// eslint-disable-next-line no-eval" });
+    }
+    if (config.banDuplicateJsxIds) {
+      const tsx = files.find((rel) => /\.(tsx|jsx)$/.test(rel));
+      if (tsx) {
+        add("no-duplicate-jsx-id", 'id="__guardrails_dup" duplicado', {
+          [tsx]: 'const __guardrailsDupId = () => (<><span id="__guardrails_dup" /><span id="__guardrails_dup" /></>);',
+        });
+      } else {
+        skipped.push("no-duplicate-jsx-id: nenhum arquivo .tsx/.jsx.");
+      }
+    }
+    if (config.noDuplicateBlocks) {
+      const minLines =
+        typeof config.noDuplicateBlocks === "object" && Number.isInteger(config.noDuplicateBlocks.minLines) && config.noDuplicateBlocks.minLines >= 4
+          ? config.noDuplicateBlocks.minLines
+          : 12;
+      const block = Array.from({ length: minLines }, (_, i) => `const __gDup${i} = ${i} + 1;`).join("\n");
+      add("no-duplicate-blocks", `bloco duplicado de ${minLines} linhas`, {
+        [files[0]]: `function __gDupA() {\n${block}\n}\nfunction __gDupB() {\n${block}\n}`,
+      });
+    }
+    if (Number.isInteger(config.maxFileLines) && config.maxFileLines > 0) {
+      const pad = Array.from({ length: config.maxFileLines + 1 }, (_, i) => `// pad ${i}`).join("\n");
+      const shortFile = files.find(
+        (rel) => fs.readFileSync(path.join(rootDir, rel), "utf8").split(/\r?\n/).length <= config.maxFileLines
+      );
+      if (shortFile) {
+        add("max-file-lines", `arquivo acima de ${config.maxFileLines} linhas`, { [shortFile]: pad });
+      } else {
+        const srcPrefix = toPosix(config.srcDir).replace(/\/+$/, "");
+        plants.push({
+          rule: "max-file-lines",
+          label: `arquivo acima de ${config.maxFileLines} linhas`,
+          overlay: { [`${srcPrefix}/__guardrails_long_file.ts`]: `${pad}\nexport const __gLong = 1;\n` },
+        });
+      }
+    }
+    if (Number.isInteger(config.maxFunctionLines) && config.maxFunctionLines > 0) {
+      const body = Array.from({ length: config.maxFunctionLines + 1 }, (_, i) => `  const __gLine${i} = ${i};`).join("\n");
+      add("max-function-lines", `função acima de ${config.maxFunctionLines} linhas`, {
+        [files[0]]: `function __guardrailsLongFn() {\n${body}\n}`,
+      });
+    }
+    if (config.banExplicitAny) {
+      const target = files.find((rel) => !rel.endsWith(".d.ts"));
+      if (target) add("no-explicit-any", "tipo any explícito", { [target]: "export const __guardrailsAny: any = 0;" });
+      else skipped.push("no-explicit-any: nenhum arquivo fora de .d.ts.");
+    }
+  }
+
+  if (config.banSkippedTests) {
+    const tests = testFiles({ rootDir, config });
+    if (tests.length > 0) {
+      add("no-skipped-tests", "test.skip()", { [tests[0]]: 'test.skip("__guardrails_planted", () => {});' });
+    } else {
+      const srcPrefix = toPosix(config.srcDir).replace(/\/+$/, "");
+      plants.push({
+        rule: "no-skipped-tests",
+        label: "test.skip()",
+        overlay: { [`${srcPrefix}/__guardrails_planted.test.ts`]: 'test.skip("__guardrails_planted", () => {});\n' },
+      });
     }
   }
 

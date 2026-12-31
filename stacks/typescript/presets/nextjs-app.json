@@ -30,6 +30,9 @@
     ]
   },
   "banSuppressionComments": true,
+  "banDuplicateJsxIds": true,
+  "noDuplicateBlocks": { "minLines": 12 },
+  "banSkippedTests": true,
   "requireTestsIn": [
     {
       "dir": "src/domain",
